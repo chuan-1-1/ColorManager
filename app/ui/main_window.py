@@ -49,7 +49,7 @@ from app.branding import (
 from app.config import AppConfig
 from app.models import ColorEntry, Palette
 from app.parsers import load_image_grid_palette, load_palette, load_pdf_palette, pdf_page_count, render_pdf_page, scan_palettes
-from app.storage import ensure_directory, save_originlab_pal, save_palette_ase, save_palette_csv, save_palette_json
+from app.storage import ensure_directory, save_originlab_pal, save_palette_ase, save_palette_csv, save_palette_json, save_tecot_map
 from app.webdav import WebDavClient, WebDavError
 from app.ui.pdf_dialog import PdfExtractDialog
 
@@ -72,6 +72,7 @@ def ui_text(language: str, key: str, **kwargs: object) -> str:
             "target_general": "通用",
             "target_python": "Python",
             "target_matlab": "MATLAB",
+            "target_tecot": "Tecplot (.map)",
             "target_all_formats": "全部格式",
             "order_current": "当前顺序",
             "order_reverse": "反向顺序",
@@ -150,6 +151,7 @@ def ui_text(language: str, key: str, **kwargs: object) -> str:
             "target_general": "General",
             "target_python": "Python",
             "target_matlab": "MATLAB",
+            "target_tecot": "Tecplot (.map)",
             "target_all_formats": "All Formats",
             "order_current": "Current order",
             "order_reverse": "Reverse order",
@@ -1405,6 +1407,7 @@ class PaletteCreateDialog(QDialog):
             [
                 ui_text(self.ui_language, "target_originlab"),
                 ui_text(self.ui_language, "target_general"),
+                ui_text(self.ui_language, "target_tecot"),
                 "R",
                 ui_text(self.ui_language, "target_python"),
                 ui_text(self.ui_language, "target_matlab"),
@@ -1444,6 +1447,7 @@ class PaletteCreateDialog(QDialog):
         mapping = {
             ui_text(self.ui_language, "target_general"): "general",
             ui_text(self.ui_language, "target_originlab"): "originlab",
+            ui_text(self.ui_language, "target_tecot"): "tecot",
             "R": "r",
             ui_text(self.ui_language, "target_python"): "python",
             ui_text(self.ui_language, "target_matlab"): "matlab",
@@ -4130,6 +4134,9 @@ class MainWindow(QMainWindow):
         if target_key == "matlab":
             rows = [f"{r/255:.6f} {g/255:.6f} {b/255:.6f}" for r, g, b in (color.rgb for color in palette.colors)]
             return f"{self.make_safe_filename(palette.name)} = [ ...\n    " + "; ...\n    ".join(rows) + "\n];"
+        if target_key == "tecot":
+            rows = [f"{r/255:.6f} {g/255:.6f} {b/255:.6f}" for r, g, b in (color.rgb for color in palette.colors)]
+            return f"{self.make_safe_filename(palette.name)} = [ ...\n    " + "; ...\n    ".join(rows) + "\n];"
         if target_key == "originlab":
             return "\n".join(hexes)
         return ", ".join(hexes)
@@ -4143,7 +4150,7 @@ class MainWindow(QMainWindow):
         save_palette_json(palette, library_json_path)
         created_files: list[Path] = [library_json_path]
         if target_key == "all_formats":
-            for export_key in ("originlab", "general", "r", "python", "matlab"):
+            for export_key in ("originlab", "general", "tecot", "r", "python", "matlab"):
                 self.export_palette_files(export_key, palette)
             return library_json_path
         exports_root = Path(self.config.library_dir) / "exports" / target_key
@@ -4162,6 +4169,12 @@ class MainWindow(QMainWindow):
             save_palette_ase(palette, ase_path)
             save_palette_csv(palette, csv_path)
             created_files.extend([ase_path, csv_path])
+            self.upload_webdav_files(created_files)
+            return library_json_path
+        if target_key == "tecot":
+            map_path = exports_root / f"{file_stem}.map"
+            save_tecot_map(palette, map_path)
+            created_files.append(map_path)
             self.upload_webdav_files(created_files)
             return library_json_path
         content = self.build_clipboard_text(target_key, palette)

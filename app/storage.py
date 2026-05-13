@@ -82,6 +82,42 @@ def save_palette_ase(palette: Palette, output_path: Path) -> None:
     output_path.write_bytes(header + b"".join(blocks))
 
 
+def save_tecot_map(palette: Palette, output_path: Path) -> None:
+    ensure_directory(output_path.parent)
+    colors = palette.colors
+    num_points = len(colors)
+    if num_points < 2:
+        return
+
+    lines: list[str] = ["#!MC 1410"]
+    lines.append("$!CreateColorMap")
+    lines.append(f"  Name = '{palette.name}'")
+    lines.append(f"  NumControlPoints = {num_points}")
+
+    for idx, color in enumerate(colors):
+        r, g, b = color.rgb
+        fraction = idx / (num_points - 1) if num_points > 1 else 0.0
+        fraction_str = f"{fraction:.4f}".rstrip("0").rstrip(".")
+        lines.append(f"  ControlPoint {idx + 1}")
+        lines.append("    {")
+        lines.append(f"    ColorMapFraction = {fraction_str}")
+        lines.append("    LeadRGB")
+        lines.append("      {")
+        lines.append(f"      R = {r}")
+        lines.append(f"      G = {g}")
+        lines.append(f"      B = {b}")
+        lines.append("      }")
+        lines.append("    TrailRGB")
+        lines.append("      {")
+        lines.append(f"      R = {r}")
+        lines.append(f"      G = {g}")
+        lines.append(f"      B = {b}")
+        lines.append("      }")
+        lines.append("    }")
+
+    output_path.write_text("\n".join(lines), encoding="utf-8")
+
+
 def save_originlab_pal(palette: Palette, output_path: Path, steps: int = 256) -> None:
     ensure_directory(output_path.parent)
     rgb_values = [color.rgb for color in palette.colors]
